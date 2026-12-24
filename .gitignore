@@ -2,3 +2,5 @@ data/
 log/
 *.pt
 __pycache__/
+run_*.out
+run_*.err

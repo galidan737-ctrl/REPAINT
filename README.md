@@ -1,205 +1,143 @@
-# RePaint
-**Inpainting using Denoising Diffusion Probabilistic Models**
 
+# Adaptive compute for RePaint (course project)
 
-CVPR 2022 [[Paper]](https://bit.ly/3b1ABEb)
 
-[![Denoising_Diffusion_Inpainting_Animation](https://user-images.githubusercontent.com/11280511/150849757-5cd762cb-07a3-46aa-a906-0fe4606eba3b.gif)](#)
 
-## Setup
+Goal: RePaint gives every image the same compute (resampling count r).
 
-### 1. Code
+We adapt the budget per image/mask and compare, at equal average cost:
 
-```bash
-git clone https://github.com/andreas128/RePaint.git
-```
+1. Baseline: fixed r
 
-### 2. Environment
-```bash
-pip install numpy torch blobfile tqdm pyYaml pillow    # e.g. torch 1.7.1+cu110.
-```
+2. Static estimator: choose r before sampling, from mask shape
 
-### 3. Download models and data
+3. Dynamic controller: decide during sampling, from the change of the predicted x0 inside the hole
 
-```bash
-pip install --upgrade gdown && bash ./download.sh
-```
+Optional axis: number of steps (timestep_respacing, e.g. 100 vs 250).
 
-That downloads the models for ImageNet, CelebA-HQ, and Places2, as well as the face example and example masks.
 
 
-### 4. Run example
-```bash
-python test.py --conf_path confs/face_example.yml
-```
-Find the output in `./log/face_example/inpainted`
+## Cost (network evaluations per image, T=250, j=10)
 
-*Note: After refactoring the code, we did not reevaluate all experiments.*
+| r | NFE |
 
-<br>
+|---|-----|
 
-# RePaint fills a missing image part using diffusion models
+| 1 | 250 |
 
-<table border="0" cellspacing="0" cellpadding="0">
-  <tr>
-    <td><img alt="RePaint Inpainting using Denoising Diffusion Probabilistic Models Demo 1" src="https://user-images.githubusercontent.com/11280511/150766080-9f3d7bc9-99f2-472e-9e5d-b6ed456340d1.gif"></td>
-        <td><img alt="RePaint Inpainting using Denoising Diffusion Probabilistic Models Demo 2" src="https://user-images.githubusercontent.com/11280511/150766125-adf5a3cb-17f2-432c-a8f6-ce0b97122819.gif"></td>
-  </tr>
-</table>
+| 5 | 2170 |
 
-**What are the blue parts?** <br>
-Those parts are missing and therefore have to be filled by RePaint. <br> RePaint generates the missing parts inspired by the known parts.
+| 10 | 4570 |
 
-**How does it work?** <br>
-RePaint starts from pure noise. Then the image is denoised step-by-step.  <br> It uses the known part to fill the unknown part in each step.
 
-**Why does the noise level fluctuate during generation?** <br>
-Our noise schedule improves the harmony between the generated and <br> the known part [[4.2 Resampling]](https://bit.ly/3b1ABEb).
 
-<br>
+## Getting started on ECE-HPC (each member with their own account)
 
-## Details on data
+1. Portal: https://ece-hpc.bgu.ac.il (VPN off campus) -> Clusters -> ECE HPC Cluster Shell Access
 
-**Which datasets and masks have a ready-to-use config file?**
+2. Clone:
 
-We provide config files for ImageNet (inet256), CelebA-HQ (c256) and Places2 (p256) for the masks "thin", "thick", "every second line", "super-resolution", "expand" and "half" in [`./confs`](https://github.com/andreas128/RePaint/tree/main/confs). You can use them as shown in the example above.
+   mkdir -p ~/projects && cd ~/projects
 
-**How to prepare the test data?**
+   git clone https://github.com/galidan737-ctrl/REPAINT.git && cd REPAINT
 
-We use [LaMa](https://github.com/saic-mdal/lama) for validation and testing. Follow their instructions and add the images as specified in the config files. When you download the data using `download.sh`, you can see examples of masks we used.
+3. Copy data (model, images, masks) instead of downloading:
 
-**How to apply it to other images?**
+   cp -r /truenas/home/idanai/projects/RePaint/data .
 
-Copy the config file for the dataset that matches your data best (for faces aligned like CelebA-HQ `_c256`, for diverse images `_inet256`). Then set the [`gt_path`](https://github.com/andreas128/RePaint/blob/0fea066b52346c331cdf1bf7aed616c8c8896714/confs/face_example.yml#L70) and [`mask_path`](https://github.com/andreas128/RePaint/blob/0fea066b52346c331cdf1bf7aed616c8c8896714/confs/face_example.yml#L71) to where your input is. The masks have the value 255 for known regions and 0 for unknown areas (the ones that get generated).
+4. Python libs (once):
 
-**How to apply it for other datasets?**
+   pip install --user gdown pyyaml tqdm blobfile lpips scikit-image
 
-If you work with other data than faces, places or general images, train a model using the [guided-diffusion](https://github.com/openai/guided-diffusion) repository. Note that RePaint is an inference scheme. We do not train or finetune the diffusion model but condition pre-trained models.
 
-## Adapt the code
 
-**How to design a new schedule?**
+## Cluster rules we learned the hard way
 
-Fill in your own parameters in this [line](https://github.com/andreas128/RePaint/blob/0fea066b52346c331cdf1bf7aed616c8c8896714/guided_diffusion/scheduler.py#L180) to visualize the schedule using `python guided_diffusion/scheduler.py`. Then copy a config file, set your parameters in these [lines](https://github.com/andreas128/RePaint/blob/0fea066b52346c331cdf1bf7aed616c8c8896714/confs/face_example.yml#L61-L65) and run the inference using `python test.py --conf_path confs/my_schedule.yml`. 
+- Course accounts: partition `course`, `--qos=course_interactive`. shared_a5000 is not available to us.
 
-**How to speed up the inference?**
+- One job per user at a time. Max 4 hours per job.
 
-The following settings are in the [schedule_jump_params](https://github.com/andreas128/RePaint/blob/0fea066b52346c331cdf1bf7aed616c8c8896714/confs/face_example.yml#L61) key in the config files. You can visualize them as described above.
+- Memory max 29500 MiB per GPU, use `--mem=28G`.
 
-- Reduce `t_T`, the total number of steps (without resampling). The lower it is, the more noise gets removed per step.
-- Reduce `jump_n_sample` to resample fewer times.
-- Apply resampling not from the beginning but only after a specific time by setting `start_resampling`.
+- GTX 1080 Ti nodes fail ("no kernel image"). Always add:
 
-## Code overview
+  `--exclude=hpc-adrian1,hpc-node5,hpc-node7,hpc-node10,hpc-node12`
 
-- **Schedule:** The list of diffusion times t which will be traversed are obtained in this [line](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L503). e.g. times = [249, 248, 249, 248, 247, 248, 247, 248, 247, 246, ...]
-- **Denoise:** Reverse diffusion steps from x<sub>t</sub> (more noise) to a x<sub>t-1</sub> (less noisy) are done below this [line](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L515).
-- **Predict:** The model is called [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L237) and obtains x<sub>t</sub> and the time t to predict a tensor with 6 channels containing information about the mean and variance of x<sub>t-1</sub>. Then the value range of the variance is adjusted [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L252). The mean of x<sub>t-1</sub> is obtained by the weighted sum of the estimated [x<sub>0</sub>](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L270) and x<sub>t</sub> [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L189). The obtained mean and variance is used [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L402) to sample x<sub>t-1</sub>. (This is the original reverse step from [guided-diffusion](https://github.com/openai/guided-diffusion.git). )
-- **Condition:** The known part of the input image needs to have the same amount of noise as the part that the diffusion model generates to join them. The required amount of noise is calculated [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L368) and added to the known part [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L371). The generated and sampled parts get joined using a maks [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L373).
-- **Undo:** The forward diffusion steps from x<sub>t-1</sub> to x<sub>t</sub> is done after this [line](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L536). The noise gets added to x<sub>t-1</sub> [here](https://github.com/andreas128/RePaint/blob/76cb5b49d3f28715980f6e809c6859b148be9867/guided_diffusion/gaussian_diffusion.py#L176).
+- No apptainer on the login node: run Python through srun or sbatch.
 
-## Issues
+- sbatch jobs keep running if the browser disconnects. srun jobs do not.
 
-**Do you have further questions?**
+- The web terminal sometimes inserts blank lines when pasting. They break `\` line continuations.
 
-Please open an [issue](https://github.com/andreas128/RePaint/issues), and we will try to help you.
+- Speed: RTX A5000 (hpc-node4) ~10-18 it/s, Quadro RTX 6000 (hpc-node8) ~6-11 it/s.
 
-**Did you find a mistake?**
 
-Please create a pull request. For examply by clicking the pencil button on the top right on the github page.
 
-<br>
+## Running
 
-# RePaint on diverse content and shapes of missing regions
+Long runs (from the repo folder):
 
-The blue region is unknown and filled by RePaint:
+   sbatch --time=04:00:00 jobs/run.sh v_thin_r1 v_thin_r5
 
-![Denoising Diffusion Probabilistic Models Inpainting](https://user-images.githubusercontent.com/11280511/150803812-a4729ef8-6ad4-46aa-ae99-8c27fbb2ea2e.png)
+Each argument is a config name in confs/. Output: run_<jobid>.out / .err in the repo folder.
 
+Monitor:
 
-**Note: RePaint creates many meaningful fillings.** <br>
-1) **Face:** Expressions and features like an earring or a mole. <br>
-2) **Computer:** The computer screen shows different images, text, and even a logo. <br>
-3) **Greens:** RePaint makes sense of the tiny known part and incorporates it in a beetle, spaghetti, and plants. <br>
-4) **Garden:** From simple filling like a curtain to complex filling like a human. <br>
+   squeue -u $USER
 
+   tail -f run_<jobid>.err
 
-<br>
+Short scripts:
 
-# Extreme Case 1: Generate every second line
-![Denoising_Diffusion_Probabilistic_Models_Inpainting_Every_Second_Line](https://user-images.githubusercontent.com/11280511/150818064-29789cbe-73c7-45de-a955-9fad5fb24c0e.png)
+   srun -p course --qos=course_interactive --gres=gpu:1 --cpus-per-task=2 --mem=8G --time=00:05:00 \
 
-- Every Second line of the input image is unknown.
-- Most inpainting methods fail on such masks.
+     --exclude=hpc-adrian1,hpc-node5,hpc-node7,hpc-node10,hpc-node12 \
 
+     apptainer exec --bind /truenas /truenas/sif_images/pytorch_cuda12.6_ngc_conda_vscode.sif python <script>.py
 
-<br>
 
-# Extreme Case 2: Upscale an image
-![Denoising_Diffusion_Probabilistic_Models_Inpainting_Super_Resolution](https://user-images.githubusercontent.com/11280511/150818741-5ed19a0b-1cf8-4f28-9e57-2e4c12303c3e.png)
 
-- The inpainting only knows pixels with a stridden access of 2.
-- A ratio of 3/4 of the image has to be filled.
-- This is equivalent to Super-Resolution with the Nearest Neighbor kernel.
+Configs: confs/face_example.yml is the correct base (the original test_c256_*.yml point to the authors' paths).
 
-<br>
+The number of images in gt_path must equal the number of masks in mask_path.
 
-# RePaint conditions the diffusion model on the known part
 
-- RePaint uses unconditionally trained Denoising Diffusion Probabilistic Models.
-- We condition during inference on the given image content.
 
-![Denoising Diffusion Probabilistic Models Inpainting Method](https://user-images.githubusercontent.com/11280511/180631151-59b6674b-bf2c-4501-8307-03c9f5f593ae.gif)
+## Data
 
-**Intuition of one conditioned denoising step:**
-1) **Sample the known part:** Add gaussian noise to the known regions of the image. <br> We obtain a noisy image that follows the denoising process exactly.
-2) **Denoise one step:** Denoise the previous image for one step. This generates  <br> content for the unknown region conditioned on the known region.
-3) **Join:** Merge the images from both steps.
+- data/datasets/gts/c256: 100 CelebA-HQ validation faces (000000-000099), 256x256
 
-Details are in Algorithm 1 on Page 5. [[Paper]](https://bit.ly/3b1ABEb)
+- data/datasets/gts/c30: the first 30
 
+- data/datasets/gt_keep_masks/{thin30,thick30}: masks for c30
 
-<br>
+- Images 000030-000059 are held out for validation.
 
-# How to harmonize the generated with the known part?
 
-- **Fail:** When using only the algorithm above, the filling is not well harmonized with the known part (n=1).
-- **Fix:** When applying the [[4.2 Resampling]](https://bit.ly/3b1ABEb) technique, the images are better harmonized (n>1).
 
-<img width="1577" alt="Diffusion Model Resampling" src="https://user-images.githubusercontent.com/11280511/150822917-737c00b0-b6bb-439d-a5bf-e73238d30990.png">
+## Scripts
 
-<br>
+- eval.py: whole-image PSNR / SSIM / LPIPS
 
-# RePaint Fails
-- The ImageNet model is biased towards inpainting dogs.
-- This is due to the high ratio of dog images in ImageNet.
+- eval2.py: per-image PSNR and LPIPS inside the hole only
 
-<img width="1653" alt="RePaint Fails" src="https://user-images.githubusercontent.com/11280511/150853163-b965f59c-5ad4-485b-816e-4391e77b5199.png">
+- mask_features.py, features_v.py: mask shape features and their correlation with the gain from more resampling
 
-<br>
+- policy_sim.py: offline test of static policies at equal cost
 
-# User Study State-of-the-Art Comparison
+- make_grid.py: comparison images in grids/ (masked | r=1 | r=5 | original)
 
-- Outperforms autoregression-based and GAN-based SOTA methods, <br> with 95% significance for all masks except for two inconclusive cases.
-- The user study was done for six different masks on three datasets.
-- RePaint outperformed SOTA methods in 42 of 44 cases. [[Paper]](https://bit.ly/3b1ABEb)
 
-<br>
 
-# Explore the Visual Examples
-- Datasets: CelebA-HQ, ImageNet, Places2
-- Masks: Random strokes, half image, huge, sparse
-- Explore more examples like this in the [[Appendix]](https://bit.ly/3b1ABEb).
+## Results so far (30 faces, in-hole metrics, r=1 vs r=5)
 
+- Thin masks: PSNR +4.02 dB, all 30 images improved. Thick masks: PSNR +2.05 dB, 83% improved.
 
-<img width="1556" alt="Denosing Diffusion Inpainting Examples" src="https://user-images.githubusercontent.com/11280511/150864677-0eb482ae-c114-4b0b-b1e0-9be9574da307.png">
+- Best shape predictor of the gain: max distance from a hole pixel to the known region (Spearman -0.47).
 
+- Static policy at 50% budget (1210 NFE): PSNR 20.18 vs random 19.71 vs oracle 20.71.
 
-<br>
+- Within one mask type, shape barely predicts the gain: image content matters. This motivates the dynamic controller.
 
+- Primary metric: LPIPS in the hole. Secondary: PSNR.
 
-# Acknowledgement
-
-This work was supported by the ETH Zürich Fund (OK), a Huawei Technologies Oy (Finland) project, and an Nvidia GPU grant.
-
-This repository is based on [guided-diffuion](https://github.com/openai/guided-diffusion.git) from OpenAI.
