@@ -1,0 +1,70 @@
+Setting up [LPIPS] perceptual loss: trunk [alex], v[0.1], spatial [on]
+Loading model from: /truenas/home/idanai/.local/lib/python3.10/site-packages/lpips/weights/v0.1/alex.pth
+PER IMAGE (metrics inside the hole only)
+image        hole%  v_thick_r1_psnr v_thick_r1_lpips  v_thick_r5_psnr v_thick_r5_lpips
+000000.png    5.5       10.23      0.4517       17.91      0.2604
+000001.png   17.6       20.35      0.1145       22.28      0.1036
+000002.png   25.2       14.08      0.4246       13.01       0.375
+000003.png   22.7       15.96      0.1958       16.28      0.2036
+000004.png   36.4       15.17      0.2702       16.71      0.2538
+000005.png   18.1       22.28       0.097        23.2      0.0769
+000006.png    1.4       24.62      0.0257        26.0      0.0128
+000007.png   19.6       11.59      0.1868       19.91       0.115
+000008.png    0.7       37.37      0.0045       42.12      0.0027
+000009.png   43.2       11.54      0.4079       10.75      0.3366
+000010.png   28.3       13.67      0.2774       12.25      0.2894
+000011.png   38.5        10.3      0.3675       14.28      0.2827
+000012.png   27.8       12.53      0.2742       12.65      0.2499
+000013.png   44.8       15.29       0.261       13.92      0.2331
+000014.png   20.4       14.91      0.2641       14.92      0.2486
+000015.png   36.4       18.84      0.1937       19.08       0.171
+000016.png   23.9       16.94      0.1166       19.62      0.1059
+000017.png   25.6       16.44      0.1838       18.36       0.226
+000018.png   22.0       19.09      0.1108       20.53      0.1107
+000019.png   16.3       20.46      0.1432       20.82      0.1238
+000020.png   42.2       13.75      0.2887       16.08      0.1945
+000021.png   27.2       18.64      0.1628       21.11      0.1889
+000022.png    6.3       14.46      0.1047       13.45      0.1275
+000023.png   21.9       20.01      0.2821       20.05      0.3016
+000024.png   45.2       17.17      0.2384       17.78       0.213
+000025.png   25.8       13.65      0.3316       17.62      0.2334
+000026.png   14.1       15.24      0.3064       21.67      0.2688
+000027.png   30.5       19.04      0.2428       22.16        0.17
+000028.png    5.4       15.04      0.1585       24.43      0.0803
+000029.png   23.2       10.59      0.3296       11.67      0.2872
+
+MEAN
+v_thick_r1: PSNR_hole=16.64  LPIPS_hole=0.2272
+v_thick_r5: PSNR_hole=18.69  LPIPS_hole=0.1949
+
+GAIN FROM FIRST TO LAST BUDGET (per image)
+000000.png  hole=5.5%  PSNR gain=+7.68  LPIPS gain=+0.1913
+000001.png  hole=17.6%  PSNR gain=+1.93  LPIPS gain=+0.0109
+000002.png  hole=25.2%  PSNR gain=-1.07  LPIPS gain=+0.0496
+000003.png  hole=22.7%  PSNR gain=+0.32  LPIPS gain=-0.0078
+000004.png  hole=36.4%  PSNR gain=+1.54  LPIPS gain=+0.0164
+000005.png  hole=18.1%  PSNR gain=+0.92  LPIPS gain=+0.0201
+000006.png  hole=1.4%  PSNR gain=+1.38  LPIPS gain=+0.0129
+000007.png  hole=19.6%  PSNR gain=+8.32  LPIPS gain=+0.0718
+000008.png  hole=0.7%  PSNR gain=+4.75  LPIPS gain=+0.0018
+000009.png  hole=43.2%  PSNR gain=-0.79  LPIPS gain=+0.0713
+000010.png  hole=28.3%  PSNR gain=-1.42  LPIPS gain=-0.0120
+000011.png  hole=38.5%  PSNR gain=+3.98  LPIPS gain=+0.0848
+000012.png  hole=27.8%  PSNR gain=+0.12  LPIPS gain=+0.0243
+000013.png  hole=44.8%  PSNR gain=-1.37  LPIPS gain=+0.0279
+000014.png  hole=20.4%  PSNR gain=+0.01  LPIPS gain=+0.0155
+000015.png  hole=36.4%  PSNR gain=+0.24  LPIPS gain=+0.0227
+000016.png  hole=23.9%  PSNR gain=+2.68  LPIPS gain=+0.0107
+000017.png  hole=25.6%  PSNR gain=+1.92  LPIPS gain=-0.0422
+000018.png  hole=22.0%  PSNR gain=+1.44  LPIPS gain=+0.0001
+000019.png  hole=16.3%  PSNR gain=+0.36  LPIPS gain=+0.0194
+000020.png  hole=42.2%  PSNR gain=+2.33  LPIPS gain=+0.0942
+000021.png  hole=27.2%  PSNR gain=+2.47  LPIPS gain=-0.0261
+000022.png  hole=6.3%  PSNR gain=-1.01  LPIPS gain=-0.0228
+000023.png  hole=21.9%  PSNR gain=+0.04  LPIPS gain=-0.0195
+000024.png  hole=45.2%  PSNR gain=+0.61  LPIPS gain=+0.0254
+000025.png  hole=25.8%  PSNR gain=+3.97  LPIPS gain=+0.0982
+000026.png  hole=14.1%  PSNR gain=+6.43  LPIPS gain=+0.0376
+000027.png  hole=30.5%  PSNR gain=+3.12  LPIPS gain=+0.0728
+000028.png  hole=5.4%  PSNR gain=+9.39  LPIPS gain=+0.0782
+000029.png  hole=23.2%  PSNR gain=+1.08  LPIPS gain=+0.0424
