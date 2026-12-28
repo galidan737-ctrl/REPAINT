@@ -19,6 +19,7 @@ Like image_sample.py, but use a noisy image classifier to guide the sampling
 process towards more realistic images.
 """
 
+import csv
 import os
 import argparse
 import torch as th
@@ -27,6 +28,8 @@ import time
 import conf_mgt
 from utils import yamlread
 from guided_diffusion import dist_util
+from guided_diffusion.mask_budget import (
+    choose_r, hole_from_keep_mask, mask_features, schedule_nfe)
 
 # Workaround
 try:
@@ -54,6 +57,18 @@ def toU8(sample):
     sample = sample.contiguous()
     sample = sample.detach().cpu().numpy()
     return sample
+
+
+BUDGET_COLUMNS = ['image', 'border', 'area', 'max_dist', 'r', 'nfe', 'seconds']
+
+
+def finished_images(budget_path, out_dir):
+    """{image: r} for images with both an output and a row in budget.csv."""
+    if not os.path.isfile(budget_path):
+        return {}
+    with open(budget_path) as f:
+        return {row['image']: int(row['r']) for row in csv.DictReader(f)
+                if os.path.isfile(os.path.join(out_dir, row['image']))}
 
 
 def main(conf: conf_mgt.Default_Conf):
@@ -102,7 +117,11 @@ def main(conf: conf_mgt.Default_Conf):
     else:
         cond_fn = None
 
+    nfe = 0  # network evaluations of the current image
+
     def model_fn(x, t, y=None, gt=None, **kwargs):
+        nonlocal nfe
+        nfe += 1
         assert y is not None
         return model(x, t, y if conf.class_cond else None, gt=gt)
 
@@ -115,7 +134,38 @@ def main(conf: conf_mgt.Default_Conf):
 
     dl = conf.get_dataloader(dset=dset, dsName=eval_name)
 
-    for batch in iter(dl):
+    # Optional keys in the config: `seed` and `static_budget`.
+    # budget.csv records r, the real NFE and the runtime of every image.
+    ds_conf = conf['data'][dset][eval_name]
+    policy = conf.get('static_budget')
+    seed = conf.get('seed')
+    if (policy or seed is not None) and ds_conf['batch_size'] != 1:
+        raise ValueError('static_budget and seed need batch_size: 1')
+    base_schedule = conf['schedule_jump_params']
+
+    out_dir = os.path.expanduser(ds_conf['paths']['srs'])
+    budget_path = os.path.join(os.path.dirname(out_dir), 'budget.csv')
+    os.makedirs(os.path.dirname(budget_path), exist_ok=True)
+    # With a seed every image is reproducible on its own, so a job that was
+    # stopped by the time limit can continue from where it ended.
+    done = finished_images(budget_path, out_dir) if seed is not None else {}
+    if not done:
+        with open(budget_path, 'w', newline='') as f:
+            csv.writer(f).writerow(BUDGET_COLUMNS)
+
+    for idx, batch in enumerate(dl):
+
+        out_name = os.path.splitext(batch['GT_name'][0])[0] + '.png'
+        features = mask_features(
+            hole_from_keep_mask(batch['gt_keep_mask'][0, 0].numpy()))
+        if policy:
+            conf['schedule_jump_params'] = {
+                **base_schedule, 'jump_n_sample': choose_r(features, policy)}
+        r = conf['schedule_jump_params']['jump_n_sample']
+
+        if done.get(out_name) == r:
+            print(f'{out_name}: already done with r={r}, skipping')
+            continue
 
         for k in batch.keys():
             if isinstance(batch[k], th.Tensor):
@@ -145,6 +195,12 @@ def main(conf: conf_mgt.Default_Conf):
         )
 
 
+        # Same image index -> same starting noise in every method.
+        if seed is not None:
+            th.manual_seed(seed + ds_conf.get('offset', 0) + idx)
+
+        nfe = 0
+        start = time.time()
         result = sample_fn(
             model_fn,
             (batch_size, 3, conf.image_size, conf.image_size),
@@ -166,6 +222,14 @@ def main(conf: conf_mgt.Default_Conf):
         conf.eval_imswrite(
             srs=srs, gts=gts, lrs=lrs, gt_keep_masks=gt_keep_masks,
             img_names=batch['GT_name'], dset=dset, name=eval_name, verify_same=False)
+
+        seconds = time.time() - start
+        assert nfe == schedule_nfe(conf['schedule_jump_params'])
+        with open(budget_path, 'a', newline='') as f:
+            csv.writer(f).writerow([
+                out_name, features['border'], round(features['area'], 1),
+                round(features['max_dist'], 1), r, nfe, round(seconds, 1)])
+        print(f"{out_name}: border={features['border']} r={r} nfe={nfe} {seconds:.0f}s")
 
     print("sampling complete")
 
