@@ -201,8 +201,14 @@ def main(conf: conf_mgt.Default_Conf):
 
         nfe = 0
         start = time.time()
+        calls = [0]  # real network evaluations of this image
+
+        def counted_fn(*args, **kwargs):
+            calls[0] += 1
+            return model_fn(*args, **kwargs)
+
         result = sample_fn(
-            model_fn,
+            counted_fn,
             (batch_size, 3, conf.image_size, conf.image_size),
             clip_denoised=conf.clip_denoised,
             model_kwargs=model_kwargs,
@@ -212,6 +218,28 @@ def main(conf: conf_mgt.Default_Conf):
             return_all=True,
             conf=conf
         )
+        if conf.get('log_signal'):
+            sig_dir = os.path.join('log', conf['name'], 'signal')
+            os.makedirs(sig_dir, exist_ok=True)
+            name = os.path.splitext(batch['GT_name'][0])[0]
+            with open(os.path.join(sig_dir, name + '.csv'), 'w') as f:
+                f.write('step,t,d\n')
+                for st, t, d in diffusion.signal_log:
+                    f.write(f'{st},{t},{d:.6f}\n')
+        if conf.get('controller'):
+            ctrl = diffusion.controller
+            sp = conf['schedule_jump_params']
+            ts = sorted(ctrl.decisions, reverse=True)
+            expected = sp['t_T'] + sp['jump_length'] * sum(ctrl.decisions.values())
+            assert calls[0] == expected, (calls[0], expected)
+            path = os.path.join('log', conf['name'], 'controller.csv')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            new = not os.path.isfile(path)
+            with open(path, 'a') as f:
+                if new:
+                    f.write('image,nfe,' + ','.join(f't{t}' for t in ts) + '\n')
+                f.write(batch['GT_name'][0] + f',{calls[0]},' + ','.join(str(ctrl.decisions[t]) for t in ts) + '\n')
+            print(f"{batch['GT_name'][0]}: controller nfe={calls[0]}")
         srs = toU8(result['sample'])
         gts = toU8(result['gt'])
         lrs = toU8(result.get('gt') * model_kwargs.get('gt_keep_mask') + (-1) *

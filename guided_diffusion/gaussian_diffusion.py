@@ -492,6 +492,8 @@ class GaussianDiffusion:
         debug_steps = conf.pget('debug.num_timesteps')
 
         self.gt_noises = None  # reset for next image
+        self.signal_log = []
+        self._sig_prev = None
 
 
         pred_xstart = None
@@ -500,9 +502,18 @@ class GaussianDiffusion:
         sample_idxs = defaultdict(lambda: 0)
 
         if conf.schedule_jump_params:
-            times = get_schedule_jump(**conf.schedule_jump_params)
+            if conf.get('controller'):
+                from guided_diffusion.controller import dynamic_schedule, SignalController
+                sp = conf.schedule_jump_params
+                self.controller = SignalController(
+                    t_T=sp['t_T'], jump_length=sp['jump_length'], **conf['controller'])
+                self._ctrl_prev = None
+                time_pairs = _pairs(dynamic_schedule(self.controller, sp['t_T'], sp['jump_length']))
+            else:
+                self.controller = None
+                times = get_schedule_jump(**conf.schedule_jump_params)
 
-            time_pairs = list(zip(times[:-1], times[1:]))
+                time_pairs = list(zip(times[:-1], times[1:]))
             if progress:
                 from tqdm.auto import tqdm
                 time_pairs = tqdm(time_pairs)
@@ -528,6 +539,18 @@ class GaussianDiffusion:
                         )
                         image_after_step = out["sample"]
                         pred_xstart = out["pred_xstart"]
+                        if self.controller is not None and t_cur >= 0 and t_cur % conf.schedule_jump_params['jump_length'] == 0:
+                            hole = (1 - model_kwargs['gt_keep_mask']).expand_as(pred_xstart)
+                            if self._ctrl_prev is not None:
+                                d = ((pred_xstart - self._ctrl_prev).abs() * hole).sum() / hole.sum().clamp(min=1)
+                                self.controller.observe(t_cur, float(d))
+                            self._ctrl_prev = pred_xstart.clone()
+                        if conf.get('log_signal') and t_cur >= 0 and t_cur % 10 == 0:
+                            hole = (1 - model_kwargs['gt_keep_mask']).expand_as(pred_xstart)
+                            if self._sig_prev is not None:
+                                d = ((pred_xstart - self._sig_prev).abs() * hole).sum() / hole.sum().clamp(min=1)
+                                self.signal_log.append((idx_wall, t_cur, float(d)))
+                            self._sig_prev = pred_xstart.clone()
 
                         sample_idxs[t_cur] += 1
 
@@ -541,6 +564,15 @@ class GaussianDiffusion:
                         image_before_step, image_after_step,
                         est_x_0=out['pred_xstart'], t=t_last_t+t_shift, debug=False)
                     pred_xstart = out["pred_xstart"]
+
+def _pairs(times):
+    """(t_last, t_cur) pairs from a generator of times, one at a time."""
+    times = iter(times)
+    t_last = next(times)
+    for t_cur in times:
+        yield t_last, t_cur
+        t_last = t_cur
+
 
 def _extract_into_tensor(arr, timesteps, broadcast_shape):
     """

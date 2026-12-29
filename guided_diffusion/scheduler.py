@@ -70,7 +70,7 @@ def _plot_times(x, times):
 def get_schedule_jump(t_T, n_sample, jump_length, jump_n_sample,
                       jump2_length=1, jump2_n_sample=1,
                       jump3_length=1, jump3_n_sample=1,
-                      start_resampling=100000000):
+                      start_resampling=100000000, stop_resampling=-1):
 
     jumps = {}
     for j in range(0, t_T - jump_length, jump_length):
@@ -126,7 +126,8 @@ def get_schedule_jump(t_T, n_sample, jump_length, jump_n_sample,
 
         if (
             jumps.get(t, 0) > 0 and
-            t <= start_resampling - jump_length
+            t <= start_resampling - jump_length and
+            t >= stop_resampling
         ):
             jumps[t] = jumps[t] - 1
             for _ in range(jump_length):
