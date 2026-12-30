@@ -1,0 +1,33 @@
+Mean LPIPS / PSNR inside the hole. late3 and r=2 cost 490 network evaluations, r=3 costs 730.
+group           n           late3             r=2             r=3
+30-59 thin     30   0.0742 /21.86   0.0756 /21.65   0.0703 /22.33
+30-59 thick    30   0.2085 /16.75   0.2077 /16.76   0.1952 /17.16
+60-99 thin     40   0.0818 /21.09   0.0798 /21.42   0.0714 /22.12
+60-99 thick    40   0.2335 /16.26   0.2333 /16.63   0.2060 /16.77
+all thin       70   0.0786 /21.42   0.0780 /21.52   0.0709 /22.21
+all thick      70   0.2228 /16.47   0.2223 /16.69   0.2014 /16.94
+ALL           140   0.1507 /18.95   0.1502 /19.10   0.1362 /19.57
+
+late3 minus r2, paired (LPIPS: below 0 means late3 is better, PSNR: above 0)
+group         LPIPS diff         95% interval  late3 better  PSNR diff     95% interval
+30-59 thin       -0.0014    [-0.0047, +0.0019]           63%      +0.21   [-0.19, +0.70]
+30-59 thick      +0.0008    [-0.0145, +0.0170]           60%      -0.02   [-0.68, +0.62]
+60-99 thin       +0.0020    [-0.0031, +0.0074]           52%      -0.33   [-0.74, +0.05]
+60-99 thick      +0.0002    [-0.0180, +0.0182]           52%      -0.37   [-0.99, +0.26]
+all thin         +0.0005    [-0.0027, +0.0040]           57%      -0.10   [-0.40, +0.22]
+all thick        +0.0004    [-0.0119, +0.0130]           56%      -0.22   [-0.67, +0.24]
+ALL              +0.0005    [-0.0056, +0.0066]           56%      -0.16   [-0.44, +0.13]
+
+late3 minus r3, paired (LPIPS: below 0 means late3 is better, PSNR: above 0)
+group         LPIPS diff         95% interval  late3 better  PSNR diff     95% interval
+30-59 thin       +0.0039    [+0.0001, +0.0078]           37%      -0.47   [-0.79, -0.15]
+30-59 thick      +0.0133    [-0.0050, +0.0331]           43%      -0.41   [-1.26, +0.38]
+60-99 thin       +0.0104    [+0.0042, +0.0171]           22%      -1.02   [-1.65, -0.42]
+60-99 thick      +0.0275    [+0.0089, +0.0456]           25%      -0.50   [-1.42, +0.51]
+all thin         +0.0076    [+0.0036, +0.0119]           29%      -0.79   [-1.17, -0.41]
+all thick        +0.0214    [+0.0080, +0.0350]           33%      -0.46   [-1.12, +0.19]
+ALL              +0.0145    [+0.0077, +0.0214]           31%      -0.63   [-1.01, -0.25]
+
+1. better than r=2 at the same cost: NOT SHOWN
+2. close to r=3 (loses less than 0.009): NOT SHOWN
+Conclusion: no advantage shown for this schedule.
